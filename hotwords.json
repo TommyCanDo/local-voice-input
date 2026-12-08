@@ -1,0 +1,547 @@
+{
+  "_comment": "AI 圈中英高频词库与误识别纠错表。修改并保存后自动热加载，无需重启软件。zh_terms 支持中文拼音同音自动纠错，无需穷举错别字；zh_excludes 用于防止误改常见日常词。",
+  "zh_terms": [
+    "通义千问",
+    "深度求索",
+    "月之暗面",
+    "阶跃星辰",
+    "向量数据库",
+    "注意力机制",
+    "反向传播",
+    "检索增强",
+    "智能体",
+    "提示词",
+    "上下文",
+    "工作流",
+    "多模态",
+    "大模型",
+    "端到端",
+    "知识库",
+    "千问",
+    "通义",
+    "智谱",
+    "豆包",
+    "可灵",
+    "混元",
+    "即梦",
+    "扣子",
+    "秘塔",
+    "算力",
+    "微调",
+    "蒸馏"
+  ],
+  "zh_excludes": [
+    "同意",
+    "统一",
+    "同义",
+    "请问",
+    "可怜",
+    "质朴"
+  ],
+  "terms": [
+    "OpenAI",
+    "ChatGPT",
+    "GPT-4o",
+    "GPT-4.5",
+    "GPT-5",
+    "o1",
+    "o3",
+    "o4-mini",
+    "Claude",
+    "Claude Code",
+    "Anthropic",
+    "Opus",
+    "Sonnet",
+    "Haiku",
+    "Gemini",
+    "Gemini Pro",
+    "Gemini Flash",
+    "Antigravity",
+    "DeepMind",
+    "NotebookLM",
+    "Grok",
+    "Grokbot",
+    "xAI",
+    "DeepSeek",
+    "DeepSeek-R1",
+    "DeepSeek-V3",
+    "Qwen",
+    "Qwen3",
+    "Qwen3-ASR",
+    "Qwen3-TTS",
+    "Kimi",
+    "Doubao",
+    "MiniMax",
+    "GLM",
+    "Manus",
+    "OpenClaw",
+    "Llama",
+    "Mistral",
+    "Perplexity",
+    "Midjourney",
+    "Sora",
+    "Flux",
+    "Kling",
+    "Seedance",
+    "Runway",
+    "Suno",
+    "ElevenLabs",
+    "Cursor",
+    "Windsurf",
+    "Copilot",
+    "Codex",
+    "Cline",
+    "Devin",
+    "Lovable",
+    "Bolt",
+    "v0",
+    "Vibe Coding",
+    "Remotion",
+    "Ollama",
+    "LM Studio",
+    "Hugging Face",
+    "ModelScope",
+    "ComfyUI",
+    "Dify",
+    "Coze",
+    "n8n",
+    "LangChain",
+    "LangGraph",
+    "LlamaIndex",
+    "CrewAI",
+    "AutoGen",
+    "OpenRouter",
+    "SenseVoice",
+    "FunASR",
+    "Whisper",
+    "Faster-Whisper",
+    "sherpa-onnx",
+    "FastAPI",
+    "PyTorch",
+    "ONNX",
+    "TensorRT",
+    "vLLM",
+    "SGLang",
+    "llama.cpp",
+    "CUDA",
+    "OpenVINO",
+    "MCP",
+    "A2A",
+    "RAG",
+    "LLM",
+    "VLM",
+    "MLLM",
+    "ASR",
+    "TTS",
+    "STT",
+    "VAD",
+    "ITN",
+    "Agent",
+    "Multi-Agent",
+    "Subagent",
+    "Agentic",
+    "Harness",
+    "Workflow",
+    "Skill",
+    "Skills",
+    "Hook",
+    "Plugin",
+    "Prompt",
+    "System Prompt",
+    "Context Window",
+    "Context",
+    "Token",
+    "Tokens",
+    "Embedding",
+    "Vector DB",
+    "Benchmark",
+    "Eval",
+    "Evals",
+    "Fine-tuning",
+    "Pre-training",
+    "Post-training",
+    "LoRA",
+    "QLoRA",
+    "MoE",
+    "RLHF",
+    "DPO",
+    "SFT",
+    "GRPO",
+    "CoT",
+    "Chain of Thought",
+    "Function Calling",
+    "Tool Call",
+    "Tool Calling",
+    "Structured Output",
+    "Transformer",
+    "Attention",
+    "Diffusion",
+    "Hallucination",
+    "Quantization",
+    "INT8",
+    "INT4",
+    "FP16",
+    "BF16",
+    "GGUF",
+    "Zero-shot",
+    "Few-shot",
+    "API",
+    "SDK",
+    "CLI",
+    "GUI",
+    "GPU",
+    "CPU",
+    "NPU",
+    "VRAM",
+    "JSON",
+    "YAML",
+    "Markdown",
+    "GitHub",
+    "Git",
+    "Docker",
+    "Python",
+    "TypeScript",
+    "JavaScript",
+    "Node.js",
+    "Next.js",
+    "React",
+    "Tailwind",
+    "PowerShell",
+    "VS Code",
+    "Chrome",
+    "OAuth",
+    "Webhook",
+    "WebSocket"
+  ],
+  "aliases": {
+    "Grokbot": [
+      "groke boat",
+      "groook bought",
+      "grook bought",
+      "grok boat",
+      "grok bought",
+      "grock bot",
+      "grok bot",
+      "groke bot",
+      "grook bot",
+      "格罗克博特"
+    ],
+    "Grok": [
+      "grock",
+      "grook",
+      "格罗克"
+    ],
+    "OpenAI": [
+      "open ai",
+      "open a i",
+      "open-ai",
+      "欧盆ai"
+    ],
+    "ChatGPT": [
+      "chat gpt",
+      "chat g p t",
+      "chat-gpt",
+      "恰特gpt"
+    ],
+    "GPT-4o": [
+      "gpt 4o",
+      "gpt 4 o",
+      "gpt4o"
+    ],
+    "GPT-5": [
+      "gpt 5",
+      "gpt5"
+    ],
+    "Claude Code": [
+      "claude code",
+      "claud code",
+      "cloud code",
+      "克劳德code",
+      "克劳德 code"
+    ],
+    "Claude": [
+      "claud",
+      "clode",
+      "klaude",
+      "克劳德"
+    ],
+    "Anthropic": [
+      "an thropic",
+      "and thropic",
+      "安索匹克"
+    ],
+    "Gemini": [
+      "gem in i",
+      "jemini",
+      "杰米尼"
+    ],
+    "Antigravity": [
+      "anti gravity",
+      "anti-gravity",
+      "aunty gravity",
+      "安提格拉维蒂"
+    ],
+    "NotebookLM": [
+      "notebook lm",
+      "notebook l m",
+      "note book lm"
+    ],
+    "DeepSeek": [
+      "deep seek",
+      "deep-seek",
+      "deep sick",
+      "迪普西克"
+    ],
+    "Qwen": [
+      "q win",
+      "q when",
+      "qwen"
+    ],
+    "Qwen3": [
+      "qwen 3",
+      "q win 3"
+    ],
+    "MiniMax": [
+      "mini max",
+      "mini-max"
+    ],
+    "OpenClaw": [
+      "open claw",
+      "open-claw",
+      "open claude"
+    ],
+    "Midjourney": [
+      "mid journey",
+      "mid-journey"
+    ],
+    "ElevenLabs": [
+      "eleven labs",
+      "11 labs",
+      "11labs"
+    ],
+    "Cursor": [
+      "curser",
+      "柯瑟"
+    ],
+    "Windsurf": [
+      "wind surf",
+      "wind-surf"
+    ],
+    "Copilot": [
+      "co pilot",
+      "co-pilot"
+    ],
+    "Codex": [
+      "code x",
+      "code-x"
+    ],
+    "Vibe Coding": [
+      "vibe coding",
+      "vibe code in",
+      "vibe coating",
+      "vibe-coding"
+    ],
+    "Remotion": [
+      "re motion",
+      "re-motion"
+    ],
+    "Ollama": [
+      "o lama",
+      "oh lama",
+      "allama",
+      "o llama",
+      "奥拉马",
+      "欧拉马"
+    ],
+    "LM Studio": [
+      "lm studio",
+      "l m studio"
+    ],
+    "Hugging Face": [
+      "hugging face",
+      "hug in face",
+      "hugging-face"
+    ],
+    "ModelScope": [
+      "model scope",
+      "model-scope"
+    ],
+    "ComfyUI": [
+      "comfy ui",
+      "comfy u i",
+      "comfy-ui"
+    ],
+    "LangChain": [
+      "lang chain",
+      "lang-chain"
+    ],
+    "LangGraph": [
+      "lang graph",
+      "lang-graph"
+    ],
+    "LlamaIndex": [
+      "llama index",
+      "lama index",
+      "llama-index"
+    ],
+    "OpenRouter": [
+      "open router",
+      "open-router"
+    ],
+    "SenseVoice": [
+      "sense voice",
+      "sense-voice",
+      "cents voice",
+      "since voice"
+    ],
+    "FunASR": [
+      "fun asr",
+      "fun a s r",
+      "fun-asr"
+    ],
+    "Faster-Whisper": [
+      "faster whisper",
+      "fast whisper"
+    ],
+    "sherpa-onnx": [
+      "sherpa onnx",
+      "sherpa on nx",
+      "sherpa-on-nx"
+    ],
+    "FastAPI": [
+      "fast api",
+      "fast a p i",
+      "fast-api"
+    ],
+    "PyTorch": [
+      "py torch",
+      "pie torch",
+      "py-torch"
+    ],
+    "ONNX": [
+      "on nx",
+      "on n x"
+    ],
+    "TensorRT": [
+      "tensor rt",
+      "tensor r t"
+    ],
+    "vLLM": [
+      "v llm",
+      "v l l m",
+      "v-llm"
+    ],
+    "SGLang": [
+      "sg lang",
+      "s g lang"
+    ],
+    "llama.cpp": [
+      "llama cpp",
+      "llama dot cpp",
+      "lama cpp"
+    ],
+    "OpenVINO": [
+      "open vino",
+      "open-vino"
+    ],
+    "MCP": [
+      "m c p",
+      "m.c.p"
+    ],
+    "RAG": [
+      "r a g"
+    ],
+    "LLM": [
+      "l l m"
+    ],
+    "VLM": [
+      "v l m"
+    ],
+    "ASR": [
+      "a s r"
+    ],
+    "TTS": [
+      "t t s"
+    ],
+    "API": [
+      "a p i"
+    ],
+    "SDK": [
+      "s d k"
+    ],
+    "CLI": [
+      "c l i"
+    ],
+    "Multi-Agent": [
+      "multi agent",
+      "multi-agent"
+    ],
+    "Subagent": [
+      "sub agent",
+      "sub-agent"
+    ],
+    "System Prompt": [
+      "system prompt",
+      "system-prompt"
+    ],
+    "Context Window": [
+      "context window"
+    ],
+    "Fine-tuning": [
+      "fine tuning",
+      "fine-tuning"
+    ],
+    "Function Calling": [
+      "function calling"
+    ],
+    "Tool Calling": [
+      "tool calling"
+    ],
+    "Zero-shot": [
+      "zero shot",
+      "zero-shot"
+    ],
+    "Few-shot": [
+      "few shot",
+      "few-shot"
+    ],
+    "GitHub": [
+      "git hub",
+      "git-hub"
+    ],
+    "TypeScript": [
+      "type script",
+      "type-script"
+    ],
+    "JavaScript": [
+      "java script",
+      "java-script"
+    ],
+    "PowerShell": [
+      "power shell",
+      "power-shell"
+    ],
+    "VS Code": [
+      "vs code",
+      "v s code",
+      "vs-code"
+    ],
+    "Markdown": [
+      "mark down",
+      "mark-down"
+    ],
+    "Webhook": [
+      "web hook",
+      "web-hook"
+    ],
+    "WebSocket": [
+      "web socket",
+      "web-socket"
+    ],
+    "xAI": [
+      "x ai",
+      "x a i",
+      "x-ai"
+    ]
+  }
+}

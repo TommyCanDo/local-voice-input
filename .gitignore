@@ -1,0 +1,23 @@
+# 本地日志（包含语音识别历史记录，严禁上传）
+logs/
+*.log
+
+# 离线模型权重（体积超过 GitHub 限制，使用 download_model.py 下载）
+models/
+
+# Python 虚拟环境与字节码缓存
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 本机个人配置与含绝对路径的快捷方式
+config.json
+*.json.tmp
+*.lnk
+
+# 编辑器与系统临时文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
