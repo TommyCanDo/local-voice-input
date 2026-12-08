@@ -10,6 +10,7 @@ from typing import Any, Callable, Iterable
 import pystray
 from PIL import Image, ImageDraw
 
+from . import __version__
 from .audio_recorder import list_input_devices
 from .config import (
     CONFIG_PATH,
@@ -139,12 +140,12 @@ class TrayController:
             st = self._get_state()
             hk = HOTKEY_LABELS.get(self._config.hotkey, self._config.hotkey)
             if st == AppState.LOADING:
-                return "正在加载本地模型..."
+                return f"v{__version__} · 正在加载本地模型..."
             if st == AppState.RECORDING:
                 return f"● 正在录音 (按 {hk} 结束)"
             if st == AppState.TRANSCRIBING:
                 return "正在识别语音..."
-            return f"待机就绪 (按 {hk} 开始录音)"
+            return f"v{__version__} · 就绪 (按 {hk} 开始录音)"
 
         def _toggle_label(_item) -> str:
             return "停止录音并上屏" if self._get_state() == AppState.RECORDING else "开始录音"
@@ -249,10 +250,10 @@ class TrayController:
     def _apply_state(self, tray: pystray.Icon, state: AppState) -> None:
         hk = HOTKEY_LABELS.get(self._config.hotkey, self._config.hotkey)
         titles = {
-            AppState.LOADING: "本地语音输入 - 正在加载模型...",
-            AppState.IDLE: f"本地语音输入 - 就绪 (按 {hk} 开始/结束)",
-            AppState.RECORDING: f"本地语音输入 - 正在录音 (再按 {hk} 结束)",
-            AppState.TRANSCRIBING: "本地语音输入 - 正在识别...",
+            AppState.LOADING: f"本地语音输入 v{__version__} - 正在加载模型...",
+            AppState.IDLE: f"本地语音输入 v{__version__} - 就绪 (按 {hk} 开始/结束)",
+            AppState.RECORDING: f"本地语音输入 v{__version__} - 正在录音 (再按 {hk} 结束)",
+            AppState.TRANSCRIBING: f"本地语音输入 v{__version__} - 正在识别...",
         }
         tray.icon = self._icons.get(state, self._icons[AppState.IDLE])
         tray.title = titles.get(state, titles[AppState.IDLE])
@@ -262,7 +263,7 @@ class TrayController:
         self._tray = pystray.Icon(
             name="LocalVoiceInput",
             icon=self._icons[AppState.LOADING],
-            title=f"本地语音输入 - 加载中 ({hk})",
+            title=f"本地语音输入 v{__version__} - 加载中 ({hk})",
             menu=self._build_menu(),
         )
         self._tray.run_detached()

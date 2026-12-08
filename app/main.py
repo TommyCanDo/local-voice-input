@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+from . import __version__
 from .asr_engine import SenseVoiceEngine
 from .audio_recorder import AudioRecorder
 from .config import HOTKEY_LABELS, LANGUAGE_LABELS, AppConfig, is_autostart_enabled, set_autostart
@@ -411,7 +412,7 @@ def main() -> int:
     setup_logging()
     enable_dpi_awareness()
     eco_ok, prio_ok = optimize_process_for_low_latency()
-    log.info("启动优化完成: EcoQoS禁用=%s, AboveNormal=%s", eco_ok, prio_ok)
+    log.info("本地语音输入 v%s 启动优化完成: EcoQoS禁用=%s, AboveNormal=%s", __version__, eco_ok, prio_ok)
 
     mutex = _kernel32.CreateMutexW(None, False, MUTEX_NAME)
     if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
