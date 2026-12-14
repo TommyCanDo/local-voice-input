@@ -78,10 +78,16 @@ class VoiceInputTests(unittest.TestCase):
         hook._key_is_down = False
         self.assertFalse(hook._handle_key_down(now=10.95))
 
-        # 真实 Win32 钩子启停
+        # 5) 主钩子刚触发过时，兜底触发在防抖窗口内绝不重复触发；过窗口后兜底可独立触发
+        self.assertFalse(hook._trigger_fallback_toggle(10.96))
+        self.assertTrue(hook._trigger_fallback_toggle(11.30))
+
+        # 真实 Win32 钩子启停（显式 hMod + 兜底监控线程）
         hook.start()
         time.sleep(0.10)
         self.assertIsNotNone(hook._hook_id)
+        self.assertIsNotNone(hook._poll_thread)
+        self.assertTrue(hook._poll_thread.is_alive())
         hook.stop()
 
     def test_04_hotwords_pinyin_and_hot_reload(self) -> None:
