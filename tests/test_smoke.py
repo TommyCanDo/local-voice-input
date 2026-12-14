@@ -19,7 +19,14 @@ from app.runtime import AppState
 from app.text_postprocess import HotwordsProcessor, format_text
 from app.tray import TrayController
 from app.win_hotkey import GlobalHotkeyListener
-from app.win_paste import INPUT, KEYEVENTF_UNICODE, _make_unicode_input, get_clipboard_text, set_clipboard_text
+from app.win_paste import (
+    INPUT,
+    KEYEVENTF_UNICODE,
+    _make_unicode_input,
+    get_clipboard_text,
+    send_menu_mask_key,
+    set_clipboard_text,
+)
 from app.win_perf import optimize_process_for_low_latency
 
 
@@ -81,6 +88,17 @@ class VoiceInputTests(unittest.TestCase):
         # 5) 主钩子刚触发过时，兜底触发在防抖窗口内绝不重复触发；过窗口后兜底可独立触发
         self.assertFalse(hook._trigger_fallback_toggle(10.96))
         self.assertTrue(hook._trigger_fallback_toggle(11.30))
+        self.assertTrue(send_menu_mask_key())
+
+        # 6) 兜底降级时 ralt 必须开启修饰键松开等待；主钩子正常时 ralt 0ms 直接发字
+        hook._hook_id = 12345
+        hook._hook_degraded = False
+        self.assertFalse(hook.needs_modifier_release_wait)
+        hook._hook_degraded = True
+        self.assertTrue(hook.needs_modifier_release_wait)
+        hook._hook_id = None
+        hook._hook_degraded = False
+        self.assertTrue(hook.needs_modifier_release_wait)
 
         # 真实 Win32 钩子启停（显式 hMod + 兜底监控线程）
         hook.start()

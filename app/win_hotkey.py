@@ -18,6 +18,7 @@ from ctypes import wintypes
 from typing import Callable
 
 from .runtime import get_logger
+from .win_paste import send_menu_mask_key
 
 log = get_logger("hotkey")
 
@@ -45,9 +46,10 @@ LLKHF_INJECTED = 0x10
 # 说明中间漏掉了 KEYUP（例如锁屏/UAC 弹窗），自动复位防卡死。
 _STALE_KEY_DOWN_SEC = 0.65
 
-# 兜底轮询间隔与等待主钩子优先响应的窗口
-_POLL_INTERVAL_SEC = 0.025
-_HOOK_GRACE_SEC = 0.08
+# 兜底轮询间隔（10ms 保证在用户手指松开右 Alt 前抢发 MenuMaskKey）与等待主钩子优先响应窗口
+_POLL_INTERVAL_SEC = 0.010
+_HOOK_GRACE_ALIVE_SEC = 0.060
+_HOOK_GRACE_UNVERIFIED_SEC = 0.030
 
 _SINGLE_KEY_VKS: dict[str, int] = {
     "ralt": VK_RMENU,
@@ -136,7 +138,18 @@ class GlobalHotkeyListener:
         self._last_trigger_ts = 0.0
         self._last_hook_toggle_ts = 0.0
         self._last_cancel_ts = 0.0
+        self._hook_ever_received = False
+        self._hook_degraded = False
         self._fallback_logged = False
+
+    @property
+    def needs_modifier_release_wait(self) -> bool:
+        """组合键模式或兜底模式下的单键修饰键（右 Alt/右 Ctrl），发字前需等物理键松开。"""
+        if self._hotkey == "alt_grave":
+            return True
+        if self._hotkey in ("ralt", "rctrl") and (self._hook_id is None or self._hook_degraded):
+            return True
+        return False
 
     def set_hotkey(self, hotkey: str) -> None:
         self._hotkey = hotkey
@@ -244,12 +257,13 @@ class GlobalHotkeyListener:
         while not self._stop_event.wait(_POLL_INTERVAL_SEC):
             try:
                 now = time.monotonic()
-                hook_active = self._hook_id is not None
+                hook_usable = (self._hook_id is not None) and (not self._hook_degraded)
+                grace_sec = _HOOK_GRACE_ALIVE_SEC if self._hook_ever_received else _HOOK_GRACE_UNVERIFIED_SEC
 
-                # 1. 目标热键边沿检测（无论快按松开还是按住，主钩子未响应都会在 80ms 后接管）
+                # 1. 目标热键边沿检测（无论快按松开还是按住，主钩子未响应都会在手指抬起前接管）
                 cur_down = self._is_target_hotkey_pressed()
                 if cur_down and not prev_hotkey_down:
-                    if not hook_active:
+                    if not hook_usable:
                         self._trigger_fallback_toggle(now)
                     else:
                         pending_down_ts = now
@@ -257,7 +271,9 @@ class GlobalHotkeyListener:
                 if pending_down_ts is not None:
                     if self._last_hook_toggle_ts >= pending_down_ts - 0.15:
                         pending_down_ts = None
-                    elif now - pending_down_ts >= _HOOK_GRACE_SEC:
+                    elif now - pending_down_ts >= grace_sec:
+                        # 确认主钩子未收到事件（被杀软/Win10 静默屏蔽），降级为立即响应模式
+                        self._hook_degraded = True
                         self._trigger_fallback_toggle(now)
                         pending_down_ts = None
 
@@ -267,11 +283,11 @@ class GlobalHotkeyListener:
                 if self._is_recording_fn():
                     cur_esc = _is_vk_down(VK_ESCAPE)
                     if cur_esc and not prev_esc_down:
-                        if not hook_active:
+                        if not hook_usable:
                             self._emit_cancel(now)
                         else:
                             pending_esc_ts = now
-                    elif pending_esc_ts is not None and now - pending_esc_ts >= _HOOK_GRACE_SEC:
+                    elif pending_esc_ts is not None and now - pending_esc_ts >= grace_sec:
                         if self._is_recording_fn():
                             self._emit_cancel(now)
                         pending_esc_ts = None
@@ -283,13 +299,17 @@ class GlobalHotkeyListener:
                 log.exception("热键兜底轮询异常")
 
     def _trigger_fallback_toggle(self, ts: float) -> bool:
+        # 兜底模式下无法吞掉右 Alt，立即在手指松开前发 0xE8 占位键阻止 Chrome 激活菜单栏抢焦点
+        if self._hotkey in ("ralt", "alt_grave"):
+            send_menu_mask_key()
         fired = self._emit_toggle(ts, from_hook=False)
         if fired and not self._fallback_logged:
             self._fallback_logged = True
             log.info(
-                "热键已由兼容兜底模式触发 (hotkey=%s, hook_active=%s)",
+                "热键已由兼容兜底模式触发 (hotkey=%s, hook_id=%s, degraded=%s)",
                 self._hotkey,
                 self._hook_id is not None,
+                self._hook_degraded,
             )
         return fired
 
@@ -300,6 +320,9 @@ class GlobalHotkeyListener:
     def _low_level_handler(self, n_code: int, w_param: int, l_param: int) -> int:
         try:
             if n_code >= 0:
+                self._hook_ever_received = True
+                if self._hook_degraded:
+                    self._hook_degraded = False
                 kb = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                 if not (kb.flags & LLKHF_INJECTED):
                     vk = kb.vkCode

@@ -18,6 +18,7 @@ KEYEVENTF_KEYUP = 0x0002
 KEYEVENTF_UNICODE = 0x0004
 
 VK_RETURN = 0x0D
+VK_MENU_MASK = 0xE8  # Windows 官方未分配保留键（AutoHotkey/PowerToys 同款，用于阻止单按 Alt 激活菜单栏）
 VK_MENU = 0x12
 VK_LMENU = 0xA4
 VK_RMENU = 0xA5
@@ -184,6 +185,15 @@ def _make_vk_input(vk: int, key_up: bool = False) -> INPUT:
         dwExtraInfo=0,
     )
     return inp
+
+
+def send_menu_mask_key() -> bool:
+    """发送无害占位键 0xE8，阻止 Chrome/Windows 在松开 Alt 时激活顶部或右上角菜单栏。"""
+    events = (INPUT * 2)(
+        _make_vk_input(VK_MENU_MASK, key_up=False),
+        _make_vk_input(VK_MENU_MASK, key_up=True),
+    )
+    return user32.SendInput(2, events, _INPUT_SIZE) == 2
 
 
 def type_unicode_text(text: str, chunk_chars: int = 128, wait_modifiers: bool = False) -> bool:

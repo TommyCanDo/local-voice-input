@@ -257,7 +257,7 @@ class VoiceInputApp:
                 return
 
             # 绝对优先：直接无剪贴板上屏，随后立刻隐藏底部提示条
-            ok = type_unicode_text(text, wait_modifiers=(self.config.hotkey == "alt_grave"))
+            ok = type_unicode_text(text, wait_modifiers=self.hotkey.needs_modifier_release_wait)
             self.overlay.hide()
             if not ok:
                 log.warning("SendInput 自动上屏未完全发送")
