@@ -24,16 +24,16 @@ HOTKEY_LABELS: dict[str, str] = {
 }
 
 LANGUAGE_LABELS: dict[str, str] = {
-    "auto": "自动 (中英混读推荐)",
-    "zh": "中文优先",
+    "zh": "中英混读 (推荐，屏蔽日韩)",
     "en": "英文优先",
+    "auto": "自动检测 (仅输出中英)",
 }
 
 
 @dataclass
 class AppConfig:
     hotkey: str = "ralt"
-    language: str = "auto"  # "auto" | "zh" | "en"
+    language: str = "zh"  # "zh" | "en" | "auto"
     device_index: int | None = None  # None 表示跟随系统默认麦克风
     beep_enabled: bool = False
     overlay_enabled: bool = True
@@ -53,7 +53,7 @@ class AppConfig:
                 if cfg.hotkey not in HOTKEY_LABELS:
                     cfg.hotkey = "ralt"
                 if cfg.language not in LANGUAGE_LABELS:
-                    cfg.language = "auto"
+                    cfg.language = "zh"
                 if cfg.num_threads < 1:
                     cfg.num_threads = 4
                 return cfg

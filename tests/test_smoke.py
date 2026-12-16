@@ -136,6 +136,12 @@ class VoiceInputTests(unittest.TestCase):
 
     def test_05_smart_format_and_clean_transcript(self) -> None:
         self.assertEqual(clean_transcript("<|zh|><|NEUTRAL|><|Speech|>你好  世界"), "你好 世界")
+        # 严格屏蔽日语与韩语误识别（含整句语言标签拦截与假名/谚文剥离）
+        self.assertEqual(clean_transcript("ありがとうございます。", detected_lang="<|ja|>"), "")
+        self.assertEqual(clean_transcript("안녕하세요.", detected_lang="<|ko|>"), "")
+        self.assertEqual(clean_transcript("はい、そうです。"), "")
+        self.assertEqual(clean_transcript("네 아니요."), "")
+        self.assertEqual(clean_transcript("今天用のClaude写代码네"), "今天用Claude写代码")
 
         fmt_cases = [
             ("我用Claude写了个Python脚本。", "我用 Claude 写了个 Python 脚本"),
@@ -194,7 +200,8 @@ class VoiceInputTests(unittest.TestCase):
         self.assertTrue(any("智能排版" in t for t in menu_texts))
 
     def test_08_sensevoice_e2e(self) -> None:
-        engine = SenseVoiceEngine(language="auto", use_itn=True, num_threads=4)
+        # 验证默认 zh 模式下，纯中文与纯英文均能准确识别且不输出日韩字符
+        engine = SenseVoiceEngine(language="zh", use_itn=True, num_threads=4)
         engine.load()
         engine.warmup()
         self.assertTrue(engine.try_warmup())
