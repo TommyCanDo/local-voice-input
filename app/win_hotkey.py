@@ -18,7 +18,7 @@ from ctypes import wintypes
 from typing import Callable
 
 from .runtime import get_logger
-from .win_paste import send_menu_mask_key
+from .win_paste import SELF_INPUT_EXTRA_INFO, send_menu_mask_key
 
 log = get_logger("hotkey")
 
@@ -39,8 +39,6 @@ VK_RCONTROL = 0xA3
 VK_F8 = 0x77
 VK_F9 = 0x78
 VK_OEM_3 = 0xC0  # ` / ~ 键
-
-LLKHF_INJECTED = 0x10
 
 # Windows 键盘长按重复间隔最长约 500ms；若两次 DOWN 间隔超过该阈值，
 # 说明中间漏掉了 KEYUP（例如锁屏/UAC 弹窗），自动复位防卡死。
@@ -137,6 +135,7 @@ class GlobalHotkeyListener:
         self._last_down_msg_ts = 0.0
         self._last_trigger_ts = 0.0
         self._last_hook_toggle_ts = 0.0
+        self._last_hook_delegated_ts = 0.0
         self._last_cancel_ts = 0.0
         self._hook_ever_received = False
         self._hook_degraded = False
@@ -269,7 +268,11 @@ class GlobalHotkeyListener:
                         pending_down_ts = now
 
                 if pending_down_ts is not None:
-                    if self._last_hook_toggle_ts >= pending_down_ts - 0.15:
+                    # 若主钩子已处理或已明确让渡给下游软 KVM（如 Mouse without Borders），绝不重复/误触发
+                    if (
+                        self._last_hook_toggle_ts >= pending_down_ts - 0.15
+                        or self._last_hook_delegated_ts >= pending_down_ts - 0.25
+                    ):
                         pending_down_ts = None
                     elif now - pending_down_ts >= grace_sec:
                         # 确认主钩子未收到事件（被杀软/Win10 静默屏蔽），降级为立即响应模式
@@ -317,6 +320,13 @@ class GlobalHotkeyListener:
     def _alt_is_pressed() -> bool:
         return _is_vk_down(VK_LMENU) or _is_vk_down(VK_RMENU)
 
+    def _delegate_to_next_hook(self, n_code: int, w_param: int, l_param: int) -> int:
+        """先询问下游钩子（如 Mouse without Borders）：若下游返回非零则表示已被远程转发。"""
+        res = _user32.CallNextHookEx(self._hook_id, n_code, w_param, l_param)
+        if res != 0:
+            self._last_hook_delegated_ts = time.monotonic()
+        return res
+
     def _low_level_handler(self, n_code: int, w_param: int, l_param: int) -> int:
         try:
             if n_code >= 0:
@@ -324,17 +334,28 @@ class GlobalHotkeyListener:
                 if self._hook_degraded:
                     self._hook_degraded = False
                 kb = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-                if not (kb.flags & LLKHF_INJECTED):
+                # 仅忽略本程序自身 SendInput 发出的事件（保留 Mouse without Borders 等软 KVM 转发的按键）
+                if kb.dwExtraInfo != SELF_INPUT_EXTRA_INFO:
                     vk = kb.vkCode
                     is_down = w_param in (WM_KEYDOWN, WM_SYSKEYDOWN)
                     is_up = w_param in (WM_KEYUP, WM_SYSKEYUP)
 
                     if vk == VK_ESCAPE and is_down and self._is_recording_fn():
+                        next_res = self._delegate_to_next_hook(n_code, w_param, l_param)
+                        if next_res != 0:
+                            return next_res
                         self._emit_cancel(time.monotonic())
                         return 1
 
                     target_vk = _SINGLE_KEY_VKS.get(self._hotkey)
                     if target_vk is not None and vk == target_vk:
+                        # 关键：先透传给下游钩子。若 Mouse without Borders 正在控制副机，
+                        # 它会转发该键并返回 1，此时主机直接退让不截胡；否则返回 0，由本机吞掉并触发。
+                        next_res = self._delegate_to_next_hook(n_code, w_param, l_param)
+                        if next_res != 0:
+                            if is_up:
+                                self._key_is_down = False
+                            return next_res
                         if is_down:
                             self._handle_key_down()
                             return 1
@@ -344,11 +365,15 @@ class GlobalHotkeyListener:
 
                     if self._hotkey == "alt_grave" and vk == VK_OEM_3:
                         if is_down and self._alt_is_pressed():
+                            next_res = self._delegate_to_next_hook(n_code, w_param, l_param)
+                            if next_res != 0:
+                                return next_res
                             self._handle_key_down()
                             return 1
                         if is_up and self._key_is_down:
+                            next_res = self._delegate_to_next_hook(n_code, w_param, l_param)
                             self._key_is_down = False
-                            return 1
+                            return next_res if next_res != 0 else 1
         except Exception:
             log.exception("WH_KEYBOARD_LL 回调异常")
 

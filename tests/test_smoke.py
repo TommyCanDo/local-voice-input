@@ -18,10 +18,11 @@ from app.config import SENSE_VOICE_DIR, AppConfig
 from app.runtime import AppState
 from app.text_postprocess import HotwordsProcessor, format_text
 from app.tray import TrayController
-from app.win_hotkey import GlobalHotkeyListener
+from app.win_hotkey import GlobalHotkeyListener, KBDLLHOOKSTRUCT, VK_RMENU, WM_KEYDOWN, WM_KEYUP
 from app.win_paste import (
     INPUT,
     KEYEVENTF_UNICODE,
+    SELF_INPUT_EXTRA_INFO,
     _make_unicode_input,
     get_clipboard_text,
     send_menu_mask_key,
@@ -99,6 +100,40 @@ class VoiceInputTests(unittest.TestCase):
         hook._hook_id = None
         hook._hook_degraded = False
         self.assertTrue(hook.needs_modifier_release_wait)
+
+        # 7) Mouse without Borders 协作验证：
+        #    (a) 主机上若下游钩子消费了按键（返回 1），主机直接退让不触发
+        #    (b) 副机上收到带 LLKHF_INJECTED(0x10) 且非自身签名的右 Alt，主钩子必须接住并吞掉
+        #    (c) 带有 SELF_INPUT_EXTRA_INFO 签名的本程序自身按键必须被忽略
+        toggles: list[str] = []
+        kvm_hook = GlobalHotkeyListener(
+            hotkey="ralt",
+            on_toggle=lambda: toggles.append("toggle"),
+            on_cancel=lambda: None,
+            is_recording_fn=lambda: False,
+            debounce_sec=0.0,
+        )
+        # (a) 模拟下游 Mouse without Borders 返回 1（正在控制副机）
+        kvm_hook._delegate_to_next_hook = lambda nc, wp, lp: 1  # type: ignore[method-assign]
+        ev_mwb = KBDLLHOOKSTRUCT(vkCode=VK_RMENU, scanCode=0, flags=0, time=0, dwExtraInfo=0)
+        rc = kvm_hook._low_level_handler(0, WM_KEYDOWN, ctypes.addressof(ev_mwb))
+        self.assertEqual(rc, 1)
+        self.assertTrue(kvm_hook._dispatch_queue.empty(), "主机应退让给下游 KVM，不应触发本机")
+
+        # (b) 模拟副机收到 Mouse without Borders 注入的右 Alt (flags=0x10, extraInfo=0)
+        kvm_hook._delegate_to_next_hook = lambda nc, wp, lp: 0  # type: ignore[method-assign]
+        ev_client = KBDLLHOOKSTRUCT(vkCode=VK_RMENU, scanCode=0, flags=0x10, time=0, dwExtraInfo=0)
+        rc2 = kvm_hook._low_level_handler(0, WM_KEYDOWN, ctypes.addressof(ev_client))
+        self.assertEqual(rc2, 1)
+        self.assertEqual(kvm_hook._dispatch_queue.get_nowait(), "toggle")
+        kvm_hook._low_level_handler(0, WM_KEYUP, ctypes.addressof(ev_client))
+
+        # (c) 模拟本程序自身发出的按键签名必须被忽略
+        ev_self = KBDLLHOOKSTRUCT(
+            vkCode=VK_RMENU, scanCode=0, flags=0x10, time=0, dwExtraInfo=SELF_INPUT_EXTRA_INFO
+        )
+        kvm_hook._low_level_handler(0, WM_KEYDOWN, ctypes.addressof(ev_self))
+        self.assertTrue(kvm_hook._dispatch_queue.empty(), "本程序自身签名事件不应触发热键")
 
         # 真实 Win32 钩子启停（显式 hMod + 兜底监控线程）
         hook.start()

@@ -20,6 +20,10 @@ KEYEVENTF_UNICODE = 0x0004
 VK_RETURN = 0x0D
 VK_MENU_MASK = 0xE8  # Windows 官方未分配保留键（AutoHotkey/PowerToys 同款，用于阻止单按 Alt 激活菜单栏）
 VK_MENU = 0x12
+
+# 专属 SendInput 签名（ASCII "LVIP"），供键盘钩子精准忽略本程序自身发出的按键，
+# 同时放行 Mouse without Borders / Synergy 等软 KVM 转发过来的注入按键。
+SELF_INPUT_EXTRA_INFO = 0x4C564950
 VK_LMENU = 0xA4
 VK_RMENU = 0xA5
 VK_CONTROL = 0x11
@@ -169,7 +173,7 @@ def _make_unicode_input(code_unit: int, key_up: bool = False) -> INPUT:
         wScan=code_unit,
         dwFlags=KEYEVENTF_UNICODE | (KEYEVENTF_KEYUP if key_up else 0),
         time=0,
-        dwExtraInfo=0,
+        dwExtraInfo=SELF_INPUT_EXTRA_INFO,
     )
     return inp
 
@@ -182,7 +186,7 @@ def _make_vk_input(vk: int, key_up: bool = False) -> INPUT:
         wScan=0,
         dwFlags=KEYEVENTF_KEYUP if key_up else 0,
         time=0,
-        dwExtraInfo=0,
+        dwExtraInfo=SELF_INPUT_EXTRA_INFO,
     )
     return inp
 
