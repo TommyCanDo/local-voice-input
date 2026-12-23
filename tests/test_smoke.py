@@ -203,10 +203,12 @@ class VoiceInputTests(unittest.TestCase):
     def test_06_audio_devices_and_nonblocking_stop(self) -> None:
         devs = list_input_devices(refresh=False)
         self.assertGreater(len(devs), 0, "No audio input device detected")
+        wasapi_devs = [d for d in devs if "(WASAPI)" in d[1]]
+        self.assertGreater(len(wasapi_devs), 0, f"Expected WASAPI devices in {devs}")
 
         # 验证按设备名称抗重启索引漂移 & 失效设备自动回退默认
-        fake_devs = [(0, "USB Mic (MME)"), (3, "Intel Mic (MME)")]
-        self.assertEqual(resolve_device_index(1, "Intel Mic (MME)", available=fake_devs), 3)
+        fake_devs = [(0, "USB Mic (MME)"), (3, "Intel Mic (WASAPI)")]
+        self.assertEqual(resolve_device_index(1, "Intel Mic (WASAPI)", available=fake_devs), 3)
         self.assertIsNone(resolve_device_index(2, "Removed Headset (MME)", available=fake_devs))
         self.assertIsNone(resolve_device_index(99, None, available=fake_devs))
         self.assertTrue(reinit_audio_backend())

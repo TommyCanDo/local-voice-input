@@ -1,4 +1,4 @@
-"""麦克风录音模块：独立会话隔离、零阻塞关流、按名称抗重启漂移与 0 帧自动自愈重连。"""
+"""麦克风录音模块：独立会话隔离、零阻塞关流、按名称抗重启漂移与跨 HostAPI (MME→WASAPI→DirectSound) 自动自愈。"""
 
 from __future__ import annotations
 
@@ -17,8 +17,10 @@ log = get_logger("audio")
 
 TARGET_SAMPLE_RATE = 16000
 _LEVEL_EMIT_INTERVAL_SEC = 0.04  # 25fps，顺滑且减轻队列压力
-_STALL_WATCHDOG_SEC = 0.85  # 若打开流 0.85s 内 0 帧回调，判定驱动/设备挂起并自动自愈重连
+_STALL_WATCHDOG_SEC = 0.85  # 若打开流 0.85s 内 0 帧回调，跨音频接口自动自愈重连
 
+_FALLBACK_HOSTAPI_ORDER = ("Windows WASAPI", "Windows DirectSound", "MME")
+_MENU_HOSTAPI_KEYWORDS = ("WASAPI", "MME", "DirectSound")
 _PA_LOCK = threading.Lock()
 
 
@@ -37,7 +39,7 @@ class _RecordingSession:
 
 
 def reinit_audio_backend() -> bool:
-    """重新初始化底层 PortAudio，解决 Win10 重启/开机自启早于声卡就绪或热插拔导致的设备表过期。"""
+    """重新初始化底层 PortAudio，解决重启后或热插拔导致的设备表过期。"""
     with _PA_LOCK:
         try:
             sd._terminate()
@@ -51,28 +53,47 @@ def reinit_audio_backend() -> bool:
             return False
 
 
+def _find_default_input_for_hostapi(api_keyword: str) -> tuple[int, str] | None:
+    """查找指定 HostAPI（如 'Windows WASAPI' / 'Windows DirectSound'）的默认输入设备。"""
+    try:
+        for api in sd.query_hostapis():
+            api_name = str(api.get("name", ""))
+            if api_keyword.lower() not in api_name.lower():
+                continue
+            def_idx = int(api.get("default_input_device", -1))
+            if def_idx >= 0:
+                return def_idx, api_name
+    except Exception:
+        pass
+    return None
+
+
 def list_input_devices(refresh: bool = False) -> list[tuple[int, str]]:
-    """返回可用的音频输入设备列表: [(device_index, display_name), ...]。"""
+    """返回可用的音频输入设备列表（包含 MME 与 WASAPI，便于绕开 Win10 MME 挂起）。"""
     if refresh:
         reinit_audio_backend()
     devices: list[tuple[int, str]] = []
     try:
         hostapis = sd.query_hostapis()
         all_devs = sd.query_devices()
-        default_api = sd.default.hostapi
-        seen_names: set[str] = set()
-        for idx, dev in enumerate(all_devs):
-            if dev.get("max_input_channels", 0) <= 0:
+        seen_labels: set[str] = set()
+        # 优先列出 MME 与 Windows WASAPI，避免 WDM-KS 兼容性问题与过多重复项
+        for api_idx, api in enumerate(hostapis):
+            api_name = str(api.get("name", ""))
+            if not any(k in api_name for k in ("MME", "WASAPI")):
                 continue
-            if dev.get("hostapi") != default_api:
-                continue
-            name = str(dev.get("name", f"Device {idx}")).strip()
-            if name in seen_names:
-                continue
-            seen_names.add(name)
-            api_name = hostapis[dev["hostapi"]]["name"] if dev["hostapi"] < len(hostapis) else ""
-            label = f"{name} ({api_name})" if api_name else name
-            devices.append((idx, label))
+            short_api = "WASAPI" if "WASAPI" in api_name else "MME"
+            for idx, dev in enumerate(all_devs):
+                if dev.get("hostapi") != api_idx or dev.get("max_input_channels", 0) <= 0:
+                    continue
+                name = str(dev.get("name", f"Device {idx}")).strip()
+                if "声音映射器" in name or "Sound Mapper" in name:
+                    continue
+                label = f"{name} ({short_api})"
+                if label in seen_labels:
+                    continue
+                seen_labels.add(label)
+                devices.append((idx, label))
     except Exception:
         log.exception("枚举音频输入设备失败")
     return devices
@@ -128,6 +149,9 @@ class AudioRecorder:
         self._on_level = on_level
         self._on_auto_stop = on_auto_stop
 
+        # 若 MME 曾挂起，记住本次会话自动切换成功的 HostAPI（如 "Windows WASAPI"）
+        self._preferred_hostapi: str | None = None
+
         self._lock = threading.Lock()
         self._stream: sd.InputStream | None = None
         self._session: _RecordingSession | None = None
@@ -143,6 +167,7 @@ class AudioRecorder:
     def set_device(self, device_index: int | None, device_name: str | None = None) -> None:
         self._device_index = device_index
         self._device_name = device_name
+        self._preferred_hostapi = None
 
     def _make_callback(self, session: _RecordingSession):
         on_level = self._on_level
@@ -175,52 +200,74 @@ class AudioRecorder:
 
         return _callback
 
-    def _open_stream(
+    def _open_specific_device(
         self,
+        dev_idx: int | None,
         callback,
-        force_native_sr: bool = False,
-        use_default_device: bool = False,
+        prefer_native_format: bool = False,
     ) -> tuple[sd.InputStream, int]:
-        dev_idx = (
-            None
-            if use_default_device
-            else resolve_device_index(self._device_index, self._device_name)
-        )
+        dev_info = sd.query_devices(dev_idx, kind="input")
+        native_sr = int(dev_info.get("default_samplerate", 44100))
+        max_ch = int(dev_info.get("max_input_channels", 1))
+        native_ch = min(2, max(1, max_ch))
 
-        # 使用 blocksize=0 让驱动自动选择最佳兼容帧长，避免 Win10 老 MME 驱动挂起不推回调
-        if not force_native_sr:
+        # 构造打开尝试顺序：WASAPI/回退优先原生格式，MME 默认优先 16kHz 单声道低开销
+        attempts: list[tuple[int, int]] = []
+        if prefer_native_format:
+            attempts.extend([(native_sr, native_ch), (native_sr, 1), (TARGET_SAMPLE_RATE, 1)])
+        else:
+            attempts.extend([(TARGET_SAMPLE_RATE, 1), (native_sr, 1), (native_sr, native_ch)])
+
+        last_err: Exception | None = None
+        seen: set[tuple[int, int]] = set()
+        for sr, ch in attempts:
+            if (sr, ch) in seen:
+                continue
+            seen.add((sr, ch))
             try:
                 stream = sd.InputStream(
-                    samplerate=TARGET_SAMPLE_RATE,
-                    channels=1,
+                    samplerate=sr,
+                    channels=ch,
                     dtype="float32",
                     blocksize=0,
                     device=dev_idx,
                     callback=callback,
                 )
-                return stream, TARGET_SAMPLE_RATE
-            except Exception:
-                pass
+                return stream, sr
+            except Exception as exc:
+                last_err = exc
+        raise last_err or RuntimeError("无法打开麦克风输入流")
 
-        dev_info = sd.query_devices(dev_idx, kind="input")
-        chosen_sr = int(dev_info.get("default_samplerate", 44100))
-        stream = sd.InputStream(
-            samplerate=chosen_sr,
-            channels=1,
-            dtype="float32",
-            blocksize=0,
-            device=dev_idx,
-            callback=callback,
-        )
-        return stream, chosen_sr
+    def _open_stream(self, callback) -> tuple[sd.InputStream, int]:
+        # 若用户未指定具体设备且上次已自适应切换到 WASAPI/DirectSound，直接沿用该稳定接口
+        if self._device_index is None and self._device_name is None and self._preferred_hostapi:
+            found = _find_default_input_for_hostapi(self._preferred_hostapi)
+            if found is not None:
+                dev_idx, _ = found
+                return self._open_specific_device(dev_idx, callback, prefer_native_format=True)
+
+        dev_idx = resolve_device_index(self._device_index, self._device_name)
+        is_wasapi = bool(self._device_name and "WASAPI" in self._device_name)
+        return self._open_specific_device(dev_idx, callback, prefer_native_format=is_wasapi)
 
     def _cancel_watchdog_locked(self) -> None:
         if self._watchdog is not None:
             self._watchdog.cancel()
             self._watchdog = None
 
+    def _close_stream_detached(self, stream: sd.InputStream) -> None:
+        """后台异步释放卡死的旧流，绝不阻塞看门狗重连。"""
+        try:
+            stream.abort()
+        except Exception:
+            pass
+        try:
+            stream.close()
+        except Exception:
+            pass
+
     def _watchdog_recover(self, expected_session: _RecordingSession) -> None:
-        """若录音启动 0.85s 内仍 0 帧回调（典型 Win10 重启后设备表过期/MME 挂起），自动重建重连。"""
+        """若 0.85s 内 0 帧回调（典型 Win10 MME 驱动假死），不等待旧流，直接跨 HostAPI 切到 WASAPI/DirectSound。"""
         with self._lock:
             if (
                 self._session is not expected_session
@@ -233,37 +280,69 @@ class AudioRecorder:
             stalled_stream = self._stream
             self._stream = None
 
-        log.warning("检测到麦克风流 %.2fs 内 0 帧回调（可能重启后驱动未就绪或 MME 挂起），正在自动重建音频流...", _STALL_WATCHDOG_SEC)
+        log.warning(
+            "检测到麦克风流 %.2fs 内 0 帧回调（Win10 MME 驱动可能挂起），正在跨接口自动切换至 WASAPI/DirectSound...",
+            _STALL_WATCHDOG_SEC,
+        )
 
+        # 卡死的 MME 流放到独立线程异步关，防止 close() 自身死锁卡住重连
         if stalled_stream is not None:
-            try:
-                stalled_stream.abort()
-            except Exception:
-                pass
-            try:
-                stalled_stream.close()
-            except Exception:
-                pass
+            threading.Thread(
+                target=self._close_stream_detached,
+                args=(stalled_stream,),
+                name="StalledAudioClose",
+                daemon=True,
+            ).start()
 
-        reinit_audio_backend()
-
-        with self._lock:
+        callback = self._make_callback(expected_session)
+        for api_kw in _FALLBACK_HOSTAPI_ORDER:
             if self._session is not expected_session or not expected_session.active:
                 return
+            found = _find_default_input_for_hostapi(api_kw)
+            if found is None:
+                continue
+            dev_idx, api_name = found
             try:
-                callback = self._make_callback(expected_session)
-                new_stream, chosen_sr = self._open_stream(
-                    callback,
-                    force_native_sr=True,
-                    use_default_device=True,
+                new_stream, chosen_sr = self._open_specific_device(
+                    dev_idx, callback, prefer_native_format=True
                 )
+            except Exception as exc:
+                log.warning("尝试回退接口 %s 失败: %s", api_name, exc)
+                continue
+
+            with self._lock:
+                if self._session is not expected_session or not expected_session.active:
+                    self._close_stream_detached(new_stream)
+                    return
                 expected_session.sample_rate = chosen_sr
                 expected_session.start_ts = time.monotonic()
                 self._stream = new_stream
                 new_stream.start()
-                log.info("麦克风流自动重连成功 (native_sr=%dHz, default device)", chosen_sr)
-            except Exception:
-                log.exception("麦克风流自动重连失败")
+
+            # 给新接口 0.45s 观察是否真的开始推送音频帧
+            time.sleep(0.45)
+            if expected_session.frames_received > 0:
+                self._preferred_hostapi = api_name
+                log.info(
+                    "麦克风跨接口自愈成功！已切换至 %s (device=%d, sr=%dHz, frames=%d)",
+                    api_name,
+                    dev_idx,
+                    chosen_sr,
+                    expected_session.frames_received,
+                )
+                return
+
+            log.warning("回退接口 %s 仍 0 帧回调，继续尝试下一个音频接口...", api_name)
+            with self._lock:
+                if self._stream is new_stream:
+                    self._stream = None
+            threading.Thread(
+                target=self._close_stream_detached,
+                args=(new_stream,),
+                daemon=True,
+            ).start()
+
+        log.error("所有音频接口 (WASAPI/DirectSound/MME) 均 0 帧回调，请检查系统默认麦克风或是否硬件静音")
 
     def start(self) -> None:
         self._close_done.wait(timeout=0.6)
@@ -276,11 +355,12 @@ class AudioRecorder:
             try:
                 stream, chosen_sr = self._open_stream(callback)
             except Exception:
-                # 若首次打开失败（例如重启后设备表过期），刷新 PortAudio 后以系统默认设备重试一次
-                log.warning("首次打开麦克风失败，正在刷新音频后端并回退至默认设备重试...")
+                log.warning("首次打开麦克风失败，正在刷新 PortAudio 并尝试 WASAPI/默认设备...")
                 reinit_audio_backend()
-                stream, chosen_sr = self._open_stream(
-                    callback, force_native_sr=True, use_default_device=True
+                found = _find_default_input_for_hostapi("Windows WASAPI")
+                dev_idx = found[0] if found else None
+                stream, chosen_sr = self._open_specific_device(
+                    dev_idx, callback, prefer_native_format=True
                 )
 
             session.sample_rate = chosen_sr
