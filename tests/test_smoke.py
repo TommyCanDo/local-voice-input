@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from app.asr_engine import SenseVoiceEngine, clean_transcript
-from app.audio_recorder import AudioRecorder, list_input_devices
+from app.audio_recorder import AudioRecorder, list_input_devices, reinit_audio_backend, resolve_device_index
 from app.config import SENSE_VOICE_DIR, AppConfig
 from app.runtime import AppState
 from app.text_postprocess import HotwordsProcessor, format_text
@@ -201,12 +201,19 @@ class VoiceInputTests(unittest.TestCase):
         self.assertLess(elapsed_ms, 5.0, f"Smart format too slow: {elapsed_ms:.2f}ms")
 
     def test_06_audio_devices_and_nonblocking_stop(self) -> None:
-        devs = list_input_devices()
+        devs = list_input_devices(refresh=False)
         self.assertGreater(len(devs), 0, "No audio input device detected")
+
+        # 验证按设备名称抗重启索引漂移 & 失效设备自动回退默认
+        fake_devs = [(0, "USB Mic (MME)"), (3, "Intel Mic (MME)")]
+        self.assertEqual(resolve_device_index(1, "Intel Mic (MME)", available=fake_devs), 3)
+        self.assertIsNone(resolve_device_index(2, "Removed Headset (MME)", available=fake_devs))
+        self.assertIsNone(resolve_device_index(99, None, available=fake_devs))
+        self.assertTrue(reinit_audio_backend())
 
         rec = AudioRecorder()
         rec.start()
-        time.sleep(0.25)
+        time.sleep(0.28)
         t_stop = time.perf_counter()
         audio, sec = rec.stop()
         stop_ms = (time.perf_counter() - t_stop) * 1000

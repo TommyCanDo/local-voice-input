@@ -106,6 +106,7 @@ class VoiceInputApp:
         )
         self.recorder = AudioRecorder(
             device_index=self.config.device_index,
+            device_name=self.config.device_name,
             max_seconds=self.config.max_record_seconds,
             on_level=self.overlay.update_level,
             on_auto_stop=self._on_max_duration_reached,
@@ -236,6 +237,11 @@ class VoiceInputApp:
     def _transcribe_and_paste(self, audio: np.ndarray, elapsed: float) -> None:
         pending_lang: str | None = None
         try:
+            if audio.size == 0 and elapsed >= 0.50:
+                log.warning("本次录音 (%.2fs) 未收到任何音频帧，请检查麦克风权限或设备", elapsed)
+                self.overlay.show_notice("麦克风无音频输入，请右键刷新设备", duration_ms=2200)
+                return
+
             if elapsed < 0.30 or audio.size < 4000:
                 self.overlay.show_notice("录音太短，已忽略", duration_ms=1100)
                 return
@@ -340,10 +346,12 @@ class VoiceInputApp:
         if should_schedule:
             self._asr_executor.submit(self._reload_language_worker)
 
-    def _on_select_device(self, device_index: int | None) -> None:
+    def _on_select_device(self, device_info: tuple[int | None, str | None]) -> None:
+        device_index, device_name = device_info
         self.config.device_index = device_index
+        self.config.device_name = device_name
         self.config.save()
-        self.recorder.set_device(device_index)
+        self.recorder.set_device(device_index, device_name)
         self.tray.refresh_menu()
         self.overlay.show_notice("已切换麦克风设备", duration_ms=1200)
 

@@ -35,6 +35,7 @@ class AppConfig:
     hotkey: str = "ralt"
     language: str = "zh"  # "zh" | "en" | "auto"
     device_index: int | None = None  # None 表示跟随系统默认麦克风
+    device_name: str | None = None  # 按名称匹配，防止 Windows 重启后设备索引号漂移
     beep_enabled: bool = False
     overlay_enabled: bool = True
     hotwords_enabled: bool = True

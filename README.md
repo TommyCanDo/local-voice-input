@@ -1,4 +1,4 @@
-# Local Voice Input（Windows 本地离线语音输入工具） `v1.0.4`
+# Local Voice Input（Windows 本地离线语音输入工具） `v1.0.5`
 
 轻量级 Windows 10/11 后台离线语音输入工具，基于 `sherpa-onnx` + `SenseVoice-Small (INT8)` 运行，**无需独立显卡、无需联网、不占用剪贴板**，按下快捷键即可快速完成中文与中英混读语音输入。
 

@@ -83,7 +83,7 @@ class TrayController:
         on_toggle_recording: Callable[[], None],
         on_select_hotkey: Callable[[str], None],
         on_select_language: Callable[[str], None],
-        on_select_device: Callable[[int | None], None],
+        on_select_device: Callable[[tuple[int | None, str | None]], None],
         on_toggle_option: Callable[[str], None],
         on_toggle_autostart: Callable[[], None],
         on_copy_history: Callable[[str], None],
@@ -108,16 +108,38 @@ class TrayController:
         self._worker: threading.Thread | None = None
 
     def _refresh_devices(self) -> None:
-        self._cached_devices = list_input_devices()
+        self._cached_devices = list_input_devices(refresh=True)
         self.refresh_menu()
 
     def _build_device_menu(self) -> pystray.Menu:
-        options: list[tuple[int | None, str]] = [(None, "跟随系统默认麦克风"), *self._cached_devices]
-        items = _build_radio_items(
-            options,
-            get_current=lambda: self._config.device_index,
-            on_select=self._on_select_device,
-        )
+        options: list[tuple[tuple[int | None, str | None], str]] = [
+            ((None, None), "跟随系统默认麦克风"),
+            *[((idx, name), name) for idx, name in self._cached_devices],
+        ]
+
+        def _is_current_device(val: tuple[int | None, str | None]) -> bool:
+            idx, name = val
+            if name is None:
+                return self._config.device_index is None and self._config.device_name is None
+            if self._config.device_name is not None:
+                return self._config.device_name == name
+            return self._config.device_index == idx
+
+        def _make_dev_checked(val: tuple[int | None, str | None]) -> Callable[[Any], bool]:
+            def _chk(_item) -> bool:
+                return _is_current_device(val)
+
+            return _chk
+
+        items = [
+            pystray.MenuItem(
+                label,
+                _make_action(self._on_select_device, value),
+                checked=_make_dev_checked(value),
+                radio=True,
+            )
+            for value, label in options
+        ]
         items.append(pystray.Menu.SEPARATOR)
         items.append(pystray.MenuItem("刷新麦克风列表", lambda _icon, _item: self._refresh_devices()))
         return pystray.Menu(*items)

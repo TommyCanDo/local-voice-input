@@ -1,6 +1,6 @@
 [project]
 name = "local-voice-input"
-version = "1.0.4"
+version = "1.0.5"
 description = "轻量级 Windows 本地离线语音输入后台工具（SenseVoice-Small + sherpa-onnx）"
 requires-python = ">=3.10,<3.13"
 dependencies = [
